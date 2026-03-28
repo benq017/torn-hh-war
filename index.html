@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Howler's Heaven</title>
+    <style>
+        :root { 
+            --bg: #020813; 
+            --card: #0b182e; 
+            --text: #e2e8f0; 
+            --accent: #00ffaa; 
+            --danger: #ff4444; 
+            --blue: #00ccff; 
+            --yellow: #ffeb3b; 
+            --border: #1e3a8a; 
+            --card-hover: #132747;
+        }
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        html, body {
+            margin: 0; 
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #app-root {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow: hidden;
+            padding-top: env(safe-area-inset-top, 0px); 
+        }
+
+        /* UTILS */
+        .hidden { display: none !important; }
+        .text-red { color: var(--danger) !important; }
+        .text-yellow { color: var(--yellow) !important; }
+        .text-green { color: var(--accent) !important; }
+        .text-blue { color: var(--blue) !important; }
+        .text-white { color: #fff !important; }
+        .text-gray { color: #8ba3c7 !important; }
+
+        /* MODAL */
+        #modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; display: flex; justify-content: center; align-items: center; }
+        .modal-box { background: var(--card); padding: 20px; border: 1px solid var(--border); border-radius: 5px; width: 90%; max-width: 400px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+        .modal-input { width: 100%; padding: 10px; background: var(--bg); border: 1px solid var(--border); color: #fff; text-align: center; }
+        .modal-textarea { width: 100%; height: 150px; padding: 10px; background: var(--bg); border: 1px solid var(--border); color: #fff; font-size: 11px; resize: none; }
+        .modal-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+
+        /* TOAST */
+        #toast { visibility: hidden; min-width: 250px; background-color: var(--border); color: #fff; text-align: center; border-radius: 2px; padding: 16px; position: fixed; z-index: 9999; left: 50%; bottom: 30px; transform: translateX(-50%); font-size: 14px; border: 1px solid var(--blue); }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+
+        /* LOGIN */
+        #login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: 20px; text-align: center; }
+        .login-input { background: var(--card); border: 1px solid var(--border); color: #fff; padding: 15px; width: 80%; margin-bottom: 10px; border-radius: 5px; text-align: center; }
+
+        /* HEADER */
+        .header { background: var(--card); border-bottom: 1px solid var(--border); padding: 10px 15px; display: flex; justify-content: space-between; align-items: flex-start; flex-shrink: 0; }
+        .user-details { display: flex; flex-direction: column; gap: 4px; }
+        .user-name { font-size: 16px; font-weight: bold; color: #fff; }
+        .user-stats { font-size: 12px; color: var(--text); }
+        .preview-btn { background: var(--bg); border: 1px solid var(--border); color: var(--text); font-size: 9px; padding: 2px 5px; cursor: pointer; margin-top: 2px; width: fit-content; }
+        .preview-btn.active { background: var(--blue); color: #000; border-color: var(--blue); font-weight: bold; }
+        
+        .queue-box { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+        .sync-status { font-size: 9px; color: var(--text); display: none; }
+        .logout-btn { background: transparent; border: 1px solid var(--text); color: var(--text); padding: 5px 10px; font-size: 10px; cursor: pointer; height: fit-content; text-transform: uppercase; margin-top: 5px; }
+
+        /* TABS */
+        .tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; }
+        .tab { flex: 1; padding: 15px; text-align: center; cursor: pointer; color: #8ba3c7; font-weight: bold; border-bottom: 3px solid transparent; transition: 0.2s; position: relative; user-select: none; min-width: 60px; font-size: 11px; }
+        .tab:active { background: var(--card-hover); }
+        .tab.active { color: #fff; border-bottom: 3px solid #fff; background: var(--bg); }
+        
+        /* GROUPS & LISTS */
+        .tab-content { flex: 1; overflow-y: auto; padding: 10px; display: none; flex-direction: column; min-height: 0; -webkit-overflow-scrolling: touch; position: relative; }
+        .tab-content.active { display: flex; }
+
+        .group-container { margin-bottom: 10px; flex-shrink: 0; }
+        .group-header { background: var(--card); padding: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-left: 4px solid var(--border); font-size: 12px; font-weight: bold; margin-bottom: 2px; user-select: none; border-radius: 4px; }
+        .group-header:active { background: var(--card-hover); }
+        .group-header .arrow { font-size: 10px; transition: transform 0.2s; }
+        .group-header.collapsed .arrow { transform: rotate(-90deg); }
+        .group-list { display: block; }
+        .group-list.collapsed { display: none; }
+
+        .gh-green { border-left-color: var(--accent); color: var(--accent); }
+        .gh-red { border-left-color: var(--danger); color: var(--danger); }
+        .gh-blue { border-left-color: var(--blue); color: var(--blue); }
+
+        .list-item { background: var(--card); border: 1px solid var(--border); padding: 10px; margin-bottom: 4px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .item-details a { color: #fff; text-decoration: none; font-weight: bold; font-size: 15px; }
+        .status-badge { font-size: 11px; font-weight: bold; }
+        .timer-badge { font-size: 12px; font-weight: bold; margin: 0 6px; }
+
+        /* ASSIST GRID */
+        #assist-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; padding: 10px 0; }
+        @media (max-width: 768px) { #assist-grid { grid-template-columns: repeat(2, 1fr); } }
+        .assist-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 15px 10px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; position: relative; min-height: 140px; }
+        .assist-target { font-size: 11px; font-weight: bold; color: var(--blue); margin-bottom: 10px; text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 5px; width: 100%; }
+        .assist-leader { font-size: 18px; font-weight: bold; color: #fff; margin-bottom: 5px; text-align: center; }
+        .assist-member { font-size: 13px; color: var(--text); margin-bottom: 2px; text-align: center; }
+        .assist-footer { margin-top: 15px; width: 100%; display: flex; justify-content: center; flex-direction: column; align-items: center; gap: 5px; }
+        .assist-slots { font-size: 10px; color: var(--text); }
+
+        /* BUTTONS */
+        button, .btn { cursor: pointer; touch-action: manipulation; text-decoration: none; display: inline-block; text-align: center; }
+        .btn { padding: 8px 16px; border: 1px solid var(--border); background: var(--bg); color: #fff; border-radius: 3px; font-weight: bold; font-size: 12px; text-transform: uppercase; }
+        .btn:hover { background: var(--border); color: #fff; }
+        .btn-tiny { padding: 4px 6px; border: 1px solid var(--border); background: var(--card); color: #8ba3c7; font-size: 10px; margin-left: 2px; }
+        .btn-tiny:hover { border-color: #fff; color: #fff; }
+        .btn-white { background: var(--text); color: var(--bg); border: 1px solid var(--text); }
+        .btn-white:hover { background: #ccc; }
+        .btn-disabled { opacity: 0.5; cursor: not-allowed; border-color: #555; color: #aaa; pointer-events: none; }
+        .btn-danger { border-color: var(--danger); color: var(--danger); }
+        .btn-danger:hover { background: var(--danger); color: #fff; }
+        .btn-success { border-color: var(--accent); color: var(--accent); }
+        .btn-success:hover { background: var(--accent); color: #000; }
+        .btn-edit { border: none; background: transparent; color: #8ba3c7; font-size: 14px; padding: 0 5px; cursor: pointer; }
+        .btn-edit:hover { color: #fff; }
+        
+        /* ADMIN */
+        .admin-tools-container { background: var(--card); border: 1px solid var(--border); padding: 15px; border-radius: 5px; flex-shrink: 0; flex-direction: column; gap: 15px; }
+        .admin-label { color: var(--yellow); font-size: 11px; font-weight: bold; text-align: center; margin-bottom: 5px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+        .admin-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: 5px; color: #fff; font-size: 11px; }
+        .admin-input { background: var(--bg); border: 1px solid var(--border); color: #fff; padding: 5px; width: 60px; text-align: center; }
+        .admin-list-item { display: flex; justify-content: space-between; background: var(--bg); border: 1px solid var(--border); padding: 8px; margin-top: 4px; font-size: 10px; align-items: center; border-radius: 3px;}
+
+        /* SORT DROPDOWN */
+        #sort-select { background: var(--card); color: #fff; border: 1px solid var(--border); padding: 8px; width: 100%; margin-bottom: 10px; border-radius: 4px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <div id="app-root">
+        <div id="modal-overlay" class="hidden">
+            <div id="modal-edit-stats" class="modal-box hidden">
+                <div style="margin-bottom:15px;color:#fff;">Edit Stats</div>
+                <input type="text" id="modal-input" class="modal-input" placeholder="e.g. 1.5b">
+                <div class="modal-buttons">
+                    <button class="btn btn-success" onclick="confirmEdit()">SAVE</button>
+                    <button class="btn btn-danger" onclick="closeModal()">CANCEL</button>
+                </div>
+            </div>
+
+            <div id="modal-paste-spies" class="modal-box hidden">
+                <div style="margin-bottom:10px;color:#fff;font-weight:bold;">PASTE YATA/TEXT</div>
+                <div style="font-size:10px;color:var(--text);margin-bottom:10px;">Copy table from YATA Faction page and paste here.</div>
+                <textarea id="modal-textarea" class="modal-textarea" placeholder="Example: Player [12345] ... 2,500,000 ..."></textarea>
+                <div class="modal-buttons">
+                    <button class="btn btn-success" onclick="confirmPasteImport()">PROCESS</button>
+                    <button class="btn btn-danger" onclick="closeModal()">CANCEL</button>
+                </div>
+            </div>
+
+            <div id="modal-export-spies" class="modal-box hidden">
+                <div style="margin-bottom:10px;color:#fff;font-weight:bold;">EXPORT DATA</div>
+                <div style="font-size:10px;color:var(--text);margin-bottom:10px;">Copy this text and save it. You can Import it back using PASTE SPIES.</div>
+                <textarea id="modal-export-textarea" class="modal-textarea" readonly></textarea>
+                <div class="modal-buttons">
+                    <button class="btn btn-success" onclick="copyExportData()">COPY ALL</button>
+                    <button class="btn btn-danger" onclick="closeModal()">CLOSE</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="toast">Notification</div>
+
+        <div id="login-screen">
+            <img src="https://factionimages.torn.com/6ea4ea29-b1eb-4be7-bae2-4abe86409b2d-8205.png" style="max-width: 200px; margin-bottom: 30px; border-radius: 10px;">
+            <h2 style="margin-bottom: 20px;">HOWLER'S HEAVEN</h2>
+            <input type="text" id="api-key-input" class="login-input" placeholder="Enter Torn API Key (Public allowed)">
+            <button class="btn" style="padding: 15px 30px; font-size: 16px; background: var(--blue); color: #000; border: none;" onclick="handleLogin()">ENTER</button>
+        </div>
+
+        <div id="app-screen" class="hidden" style="display:none; flex-direction:column; height:100%; width:100%;">
+            <div class="header">
+                <div class="user-details">
+                    <div class="user-name" id="user-name-display">User [ID]</div>
+                    <button id="preview-btn" class="preview-btn hidden" onclick="togglePreview()">[👁 PREVIEW]</button>
+                </div>
+                <div class="queue-box">
+                    <div class="sync-status" id="sync-status-display">Sync: --:--:--</div>
+                    <button class="logout-btn" onclick="logout()">LOGOUT</button>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('enemies')">ENEMIES</div>
+                <div class="tab" onclick="switchTab('assist')">ASSIST</div>
+                <div class="tab" id="admin-tab" style="display:none;" onclick="switchTab('admin')">ADMIN CONTROLS</div>
+            </div>
+
+            <div id="tab-enemies" class="tab-content active">
+                <div id="faction-title-display" style="text-align: center; font-size: 24px; font-weight: bold; color: var(--blue); margin-bottom: 12px; text-transform: uppercase;"></div>
+                <select id="sort-select" onchange="renderEnemies()">
+                    <option value="stats_desc" selected>Sort: Battle Stats (High -> Low)</option>
+                    <option value="stats_asc">Sort: Battle Stats (Low -> High)</option>
+                </select>
+
+                <div id="enemies-list">
+                    <div style="text-align: center; padding: 20px; color: var(--text);">Loading...</div>
+                </div>
+            </div>
+            
+            <div id="tab-assist" class="tab-content">
+                <div id="assist-list">
+                    <div style="text-align: center; padding: 20px; color: var(--text);">No groups forming.</div>
+                </div>
+            </div>
+
+            <div id="tab-admin" class="tab-content">
+                <div class="admin-tools-container" style="display:flex;">
+                    <div class="admin-label">FACTION & SPIES IMPORT</div>
+                    <div style="display:flex; gap:5px; flex-direction:column; margin-bottom: 10px;">
+                        <div style="display:flex; gap:5px;">
+                            <input type="text" id="faction-id-import" style="background:var(--bg);border:1px solid var(--border);color:#fff;padding:8px;flex:1;text-align:center;border-radius:3px;" placeholder="Enemy Faction ID">
+                            <button class="btn" onclick="importFaction()">ADD</button>
+                            <button class="btn btn-danger" onclick="clearEnemies()">CLEAR</button>
+                        </div>
+                        <div style="display:flex; gap:5px; margin-top:5px;">
+                             <button class="btn btn-white" style="flex:1;" onclick="openPasteModal()">PASTE SPIES</button>
+                             <button class="btn btn-white" style="flex:1;" onclick="openExportModal()">EXPORT SPIES</button>
+                        </div>
+                    </div>
+
+                    <div class="admin-label">GENERAL CONFIG</div>
+                    <div class="admin-row">
+                        <span>Max Assist Size:</span>
+                        <div style="display:flex;gap:5px;">
+                            <input type="number" id="admin-maxas-input" class="admin-input" value="2" min="2" max="4">
+                            <button class="btn" onclick="saveConfig('maxAssist')">SET</button>
+                        </div>
+                    </div>
+                    
+                    <div class="admin-label" style="margin-top:15px;color:var(--blue);">MANAGE ADMINS</div>
+                    <div class="admin-row">
+                         <input type="text" id="new-admin-id" class="admin-input" style="flex:1;text-align:center;" placeholder="User ID">
+                         <button class="btn" onclick="addAdmin()">ADD</button>
+                    </div>
+                    <div id="admin-list-container" style="margin-top:5px;max-height:150px;overflow-y:auto;">
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, remove, update, query, limitToLast, orderByChild, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAX7uvKkJWE1-R0URtqKFiF9kv2JplBGtQ",
+            authDomain: "bw-war-tracker.firebaseapp.com",
+            databaseURL: "https://bw-war-tracker-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "bw-war-tracker",
+            storageBucket: "bw-war-tracker.firebasestorage.app",
+            messagingSenderId: "677486331050",
+            appId: "1:677486331050:web:7d04d059453282e0bdbcd3"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        
+        const SUPER_ADMINS = [3946434]; 
+        
+        let config = { maxAssist: 2, monitoredFactionId: null, lastFactionSync: 0 };
+        let currentUser = null;
+        let targetsData = [];
+        let assistData = [];
+        let dbAdmins = {}; 
+        
+        let currentEditKey = null;
+        let activeTab = 'enemies';
+        let isPreviewMode = false;
+        let gameLoopId = null;
+        let processedAttacks = new Set(); 
+
+        let groupStates = {
+             enemies: { okay: true, hosp: true, abroad: true }
+        };
+
+        function fixViewportHeight() {
+            const vh = window.innerHeight;
+            document.getElementById('app-root').style.height = `${vh}px`;
+        }
+        window.addEventListener('resize', fixViewportHeight);
+        window.addEventListener('orientationchange', () => { setTimeout(fixViewportHeight, 100); });
+        fixViewportHeight();
+
+        function getTargetData(id) {
+            return targetsData.find(t => t.player_id == id);
+        }
+
+        function isAdmin() {
+            if (isPreviewMode) return false; 
+            const uid = parseInt(currentUser.id);
+            return SUPER_ADMINS.includes(uid) || (dbAdmins && dbAdmins[uid]);
+        }
+        
+        function isRealAdmin() {
+             const uid = parseInt(currentUser.id);
+             return SUPER_ADMINS.includes(uid) || (dbAdmins && dbAdmins[uid]);
+        }
+
+        window.togglePreview = () => {
+            isPreviewMode = !isPreviewMode;
+            const btn = document.getElementById('preview-btn');
+            if(isPreviewMode) {
+                btn.textContent = "[EXIT PREVIEW]";
+                btn.classList.add('active');
+                showToast("Preview Mode: ON");
+            } else {
+                btn.textContent = "[👁 PREVIEW]";
+                btn.classList.remove('active');
+                showToast("Preview Mode: OFF");
+            }
+            updateUIForAdmin();
+            renderAssist();
+        }
+
+        function updateUIForAdmin() {
+            const userIsAdmin = isAdmin();
+            document.getElementById('admin-tab').style.display = userIsAdmin ? 'block' : 'none';
+            document.getElementById('sync-status-display').style.display = userIsAdmin ? 'block' : 'none'; 
+            
+            if(!userIsAdmin && activeTab === 'admin') {
+                window.switchTab('enemies');
+            }
+
+            if (isRealAdmin()) {
+                document.getElementById('preview-btn').classList.remove('hidden');
+            } else {
+                document.getElementById('preview-btn').classList.add('hidden');
+            }
+        }
+
+        window.switchTab = (tabName) => {
+            activeTab = tabName;
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            
+            const tabs = ['enemies', 'assist', 'admin'];
+            const tabEl = document.querySelectorAll('.tab')[tabs.indexOf(tabName)];
+            if(tabEl) tabEl.classList.add('active');
+            
+            const contentEl = document.getElementById(`tab-${tabName}`);
+            if(contentEl) contentEl.classList.add('active');
+            
+            if (tabName === 'enemies') {
+                renderList('targets');
+            } else if (tabName === 'assist') {
+                renderAssist();
+            }
+        }
+
+        window.toggleGroup = (group) => {
+            groupStates.enemies[group] = !groupStates.enemies[group];
+            renderList('targets');
+        }
+
+        window.logout = () => { localStorage.removeItem('howlers_user_v1'); location.reload(); }
+
+        window.createAssist = (tid, slotsToAdd) => {
+             const t = getTargetData(tid);
+             if(!t) return showToast("Err Data");
+             
+             const isTakenA = assistData.some(a => String(a.targetId) === String(tid));
+             if (isTakenA) return showToast("Target active in Assist!");
+
+             const totalSlots = 1 + slotsToAdd; 
+             push(ref(db, 'assists'), {
+                 maxSlots: totalSlots,
+                 members: [{ id: currentUser.id, name: currentUser.name }],
+                 targetName: t.name, 
+                 targetId: t.player_id, 
+                 timestamp: Date.now()
+             });
+             window.switchTab('assist');
+        }
+        
+        window.joinAssistGroup = (key) => {
+            const item = assistData.find(a => a.key === key);
+            if(!item || item.triggerTime) return;
+            if(item.members.some(m => String(m.id) === String(currentUser.id))) return showToast("Already joined");
+            if(item.members.length >= item.maxSlots) return showToast("Group Full");
+            
+            const newMembers = [...item.members, { id: currentUser.id, name: currentUser.name }];
+            update(ref(db, `assists/${key}`), { members: newMembers });
+        }
+        
+        window.startAssistAttack = (key) => {
+            update(ref(db, `assists/${key}`), { triggerTime: Date.now() + 3000 });
+        }
+
+        window.cancelAssist = (key) => { remove(ref(db, `assists/${key}`)); }
+        
+        window.removeAssistAdmin = (key) => { if(confirm("Admin Delete?")) remove(ref(db, `assists/${key}`)); }
+
+        window.openPasteModal = () => { document.getElementById('modal-overlay').classList.remove('hidden'); document.getElementById('modal-edit-stats').classList.add('hidden'); document.getElementById('modal-paste-spies').classList.remove('hidden'); document.getElementById('modal-export-spies').classList.add('hidden'); }
+        window.openEditModal = (key) => { currentEditKey = key; let val = "N/A"; const t = targetsData.find(x => x.key === key); if(t) val = t.customStats; document.getElementById('modal-input').value = val === "N/A" ? "" : val; document.getElementById('modal-overlay').classList.remove('hidden'); document.getElementById('modal-edit-stats').classList.remove('hidden'); document.getElementById('modal-paste-spies').classList.add('hidden'); document.getElementById('modal-export-spies').classList.add('hidden'); document.getElementById('modal-input').focus(); }
+        
+        window.openExportModal = () => {
+            if(!targetsData.length) return showToast("No data to export");
+            const text = targetsData.map(t => `${t.name} [${t.player_id}] ${t.customStats}`).join('\n');
+            document.getElementById('modal-export-textarea').value = text;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            document.getElementById('modal-edit-stats').classList.add('hidden');
+            document.getElementById('modal-paste-spies').classList.add('hidden');
+            document.getElementById('modal-export-spies').classList.remove('hidden');
+        }
+        
+        window.copyExportData = () => {
+            const textarea = document.getElementById('modal-export-textarea');
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(textarea.value).then(() => showToast("COPIED TO CLIPBOARD!"));
+        }
+
+        window.closeModal = () => { document.getElementById('modal-overlay').classList.add('hidden'); currentEditKey = null; }
+        window.confirmEdit = () => { const val = document.getElementById('modal-input').value.trim(); if (currentEditKey) { update(ref(db, `targets/${currentEditKey}`), { customStats: val }); closeModal(); } }
+        
+        window.confirmPasteImport = () => { 
+            const text = document.getElementById('modal-textarea').value; 
+            if (!text) return closeModal(); 
+            const lines = text.split('\n'); 
+            const updates = {}; 
+            let count = 0; 
+            
+            lines.forEach(line => { 
+                // 1. Găsim ID-ul din paranteze
+                const idMatch = line.match(/\[(\d+)\]/); 
+                if (!idMatch) return; 
+                const id = idMatch[1]; 
+                
+                // 2. Verificăm dacă avem jucătorul în baza de date
+                const existing = targetsData.find(t => t.player_id == id); 
+                if (!existing) return; 
+                
+                // 3. Tăiem tot ce e până la ID inclusiv, ca să nu ne încurce cifrele din el
+                const remainder = line.substring(line.indexOf(']') + 1);
+                
+                // 4. Căutăm stat-ul în ce a rămas din text
+                const statsMatch = remainder.match(/([\d,.]+[kmbqKMBQ]?)/); 
+                if (statsMatch) { 
+                    updates[`${existing.key}/customStats`] = statsMatch[1]; 
+                    count++; 
+                } 
+            }); 
+            
+            if (count > 0) { 
+                update(ref(db, 'targets'), updates); 
+                showToast(`Updated ${count} spies!`); 
+            } else { 
+                showToast("No matching data found. Re-Import!"); 
+            } 
+            
+            closeModal(); 
+            document.getElementById('modal-textarea').value = ''; 
+        }
+        
+        window.importFaction = async () => { 
+            const fid = document.getElementById('faction-id-import').value.trim(); 
+            if (!fid) return showToast("Enter ID"); 
+            try { 
+                const res = await fetch(`https://api.torn.com/faction/${fid}?selections=basic&key=${currentUser.key}`); 
+                const data = await res.json(); 
+                if(data.error) throw new Error(data.error.error); 
+                if(!data.members) throw new Error("No members"); 
+                const factionName = data.name; 
+                const updates = {}; 
+                update(ref(db, 'config'), { monitoredFactionId: fid }); 
+                for(const [id, m] of Object.entries(data.members)) { 
+                    let oldStats = "N/A"; 
+                    const existing = targetsData.find(t => t.player_id == id); 
+                    if(existing) oldStats = existing.customStats; 
+                    const newData = { player_id: id, name: m.name, status_state: m.status.state, status_desc: m.status.description, status_updated: Date.now(), status_until: m.status.until || 0, customStats: oldStats, faction_name: factionName }; 
+                    updates[id] = newData; 
+                } 
+                await update(ref(db, 'targets'), updates); 
+                showToast(`IMPORTED: ${factionName}`); 
+                document.getElementById('faction-id-import').value = ''; 
+            } catch(e) { showToast(e.message); } 
+        }
+        
+        window.clearEnemies = async () => { if(confirm("Clear All Enemies?")) await remove(ref(db, 'targets')); }
+        window.addAdmin = () => { const id = document.getElementById('new-admin-id').value.trim(); if(!id) return; update(ref(db, `admins/${id}`), { added: Date.now(), by: currentUser.name }); document.getElementById('new-admin-id').value = ''; }
+        window.removeAdmin = (id) => { if(confirm(`Remove Admin ${id}?`)) { remove(ref(db, `admins/${id}`)); } }
+        
+        window.saveConfig = (type) => {
+            let val = document.getElementById(type === 'maxAssist' ? 'admin-maxas-input' : '').value;
+            const updates = {}; updates[type] = parseInt(val);
+            update(ref(db, 'config'), updates);
+            showToast("Config Updated!");
+        }
+
+        window.renderEnemies = () => { renderList('targets'); }
+        
+        window.handleLogin = async () => { 
+            const key = document.getElementById('api-key-input').value.trim(); 
+            if (!key) return showToast("Enter Key"); 
+            try { 
+                await fetchUserData(key); 
+                initApp(); 
+            } catch (e) { 
+                showToast("Login Error: " + e.message); 
+            } 
+        }
+        
+        window.showToast = (msg) => { const x = document.getElementById("toast"); if(x) { x.textContent = msg; x.className = "show"; setTimeout(() => { x.className = x.className.replace("show", ""); }, 3000); } }
+
+        async function fetchUserData(key) {
+             // Removed battlestats requirement to allow Public API keys
+             const res = await fetch(`https://api.torn.com/user/?selections=profile&key=${key}`);
+             const data = await res.json();
+             if (data.error) throw new Error(data.error.error);
+             
+             currentUser = { 
+                 id: data.player_id, 
+                 name: data.name, 
+                 key: key
+             };
+             
+             localStorage.setItem('howlers_user_v1', JSON.stringify(currentUser));
+             if(document.getElementById('user-name-display')) { 
+                 document.getElementById('user-name-display').textContent = `${currentUser.name} [${currentUser.id}]`; 
+             }
+        }
+
+        function initApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').style.display = 'flex';
+            document.getElementById('app-screen').classList.remove('hidden');
+            document.getElementById('user-name-display').textContent = `${currentUser.name} [${currentUser.id}]`;
+            
+            setupListeners();
+            fixViewportHeight(); 
+            
+            // Verificare Sync la fiecare 2.2s, dar API call limitat global 
+            setInterval(updateEnemiesLoop, 2200); 
+            
+            if(gameLoopId) clearInterval(gameLoopId);
+            gameLoopId = setInterval(() => {
+                const now = new Date();
+                if(isAdmin()) document.getElementById('sync-status-display').textContent = `Sync: ${now.toLocaleTimeString()}`;
+
+                if(activeTab === 'enemies') renderList('targets'); 
+                if(activeTab === 'assist') renderAssist();
+                
+                // AUTO REDIRECT LOGIC
+                assistData.forEach(a => {
+                    if (a.triggerTime && !processedAttacks.has(a.key)) {
+                        const timeLeft = a.triggerTime - Date.now();
+                        if (timeLeft <= 0) {
+                            processedAttacks.add(a.key);
+                            const isMember = a.members.some(m => String(m.id) === String(currentUser.id));
+                            if (isMember) {
+                                window.open(`https://www.torn.com/loader.php?sid=attack&user2ID=${a.targetId}`, '_blank');
+                            }
+                            
+                            const isLeader = String(a.members[0].id) === String(currentUser.id);
+                            if(isLeader) {
+                                setTimeout(() => cancelAssist(a.key), 1000);
+                            }
+                        }
+                    }
+                });
+
+            }, 500);
+        }
+
+        async function updateEnemiesLoop() {
+            if (!config.monitoredFactionId || !currentUser) return;
+            
+            const now = Date.now();
+            const lastSync = config.lastFactionSync || 0;
+            
+            // Daca alt user a facut sync in ultimele 3 secunde, abandonam request-ul
+            if (now - lastSync < 3000) return; 
+            
+            // Ne inregistram intentia de sync pt a bloca pe altii
+            update(ref(db, 'config'), { lastFactionSync: now });
+
+            try {
+                const res = await fetch(`https://api.torn.com/faction/${config.monitoredFactionId}?selections=basic&key=${currentUser.key}`);
+                const data = await res.json();
+                
+                if (data.members) {
+                    const updates = {};
+                    for (const [id, m] of Object.entries(data.members)) {
+                        const existing = targetsData.find(t => t.player_id == id);
+                        if (existing) {
+                             const key = existing.key;
+                             
+                             const isAbroad = m.status.state === 'Traveling';
+                             const stateChanged = existing.status_state !== m.status.state;
+                             const timeSinceLastUpdate = now - (existing.status_updated || 0);
+                             
+                             // Regula 2 Minute pentru Abroad (nu se updateaza BD-ul pt descrieri traveling constant)
+                             if (isAbroad && !stateChanged && timeSinceLastUpdate < 120000) {
+                                 continue; 
+                             }
+
+                             updates[`targets/${key}/status_state`] = m.status.state;
+                             updates[`targets/${key}/status_desc`] = m.status.description;
+                             updates[`targets/${key}/status_until`] = m.status.until || 0;
+                             updates[`targets/${key}/status_updated`] = now;
+                        }
+                    }
+                    if(Object.keys(updates).length > 0) update(ref(db), updates);
+                }
+            } catch(e) {}
+        }
+
+        function setupListeners() {
+            onValue(ref(db, 'admins'), (snapshot) => { dbAdmins = snapshot.val() || {}; updateUIForAdmin(); renderAdminList(); renderList('targets'); renderAssist(); });
+            onValue(ref(db, 'config'), (snapshot) => {
+                const val = snapshot.val();
+                if (val) {
+                    config = { ...config, ...val };
+                    if (document.getElementById('admin-maxas-input')) {
+                        document.getElementById('admin-maxas-input').value = config.maxAssist || 2;
+                    }
+                }
+            });
+            onValue(ref(db, 'targets'), (snapshot) => { 
+                targetsData = snapshot.val() ? Object.entries(snapshot.val()).map(([k, v]) => ({...v, key: k})) : []; 
+                
+                // Actualizare titlu factiune daca exista inamici
+                if(targetsData.length > 0 && targetsData[0].faction_name) {
+                    document.getElementById('faction-title-display').textContent = targetsData[0].faction_name;
+                } else {
+                    document.getElementById('faction-title-display').textContent = "NO FACTION LOADED";
+                }
+                
+                renderList('targets'); 
+            });
+            onValue(ref(db, 'assists'), (snapshot) => { assistData = snapshot.val() ? Object.entries(snapshot.val()).map(([k, v]) => ({...v, key: k})) : []; renderAssist(); renderList('targets'); });
+        }
+
+        function formatTimer(diffSec) {
+            if(diffSec <= 0) return "0s";
+            const h = Math.floor(diffSec / 3600);
+            const m = Math.floor((diffSec % 3600) / 60);
+            const s = Math.floor(diffSec % 60);
+            if(h > 0) return `${h}h ${m}m ${s}s`;
+            if(m > 0) return `${m}m ${s}s`;
+            return `${s}s`;
+        }
+
+        function renderList(type) {
+            const container = document.getElementById('enemies-list');
+            if(!container) return; 
+            const parent = container.parentElement; 
+            const scrollPos = parent.scrollTop;
+            if(!targetsData || targetsData.length === 0) { container.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text);">No targets loaded.</div>'; return; }
+            const sortMode = document.getElementById('sort-select').value;
+            targetsData.sort((a, b) => sortMode === 'stats_desc' ? parseStats(b.customStats) - parseStats(a.customStats) : parseStats(a.customStats) - parseStats(b.customStats));
+            
+            const grpOkay = [], grpHosp = [], grpAbroad = [];
+            targetsData.forEach(t => { const st = (t.status_state || "").toLowerCase(); if (st === 'okay') grpOkay.push(t); else if (st === 'hospital') grpHosp.push(t); else grpAbroad.push(t); });
+            
+            grpHosp.sort((a, b) => (a.status_until || 9999999999) - (b.status_until || 9999999999));
+            grpAbroad.sort((a, b) => (a.status_desc || "").localeCompare(b.status_desc || ""));
+
+            const states = groupStates.enemies;
+            const htmlOkay = renderGroupBlock('OKAY', grpOkay, 'gh-green', states.okay, 'okay');
+            const htmlHosp = renderGroupBlock('HOSPITAL', grpHosp, 'gh-red', states.hosp, 'hosp');
+            const htmlAbroad = renderGroupBlock('ABROAD', grpAbroad, 'gh-blue', states.abroad, 'abroad');
+            container.innerHTML = htmlOkay + htmlHosp + htmlAbroad;
+            if(parent.scrollHeight > scrollPos) parent.scrollTop = scrollPos;
+        }
+
+        function renderGroupBlock(title, items, colorClass, isOpen, groupKey) {
+            const arrowClass = isOpen ? '' : 'collapsed';
+            const listClass = isOpen ? '' : 'collapsed';
+            const count = items.length;
+            let listHtml = count === 0 ? `<div class="group-list ${listClass}" style="text-align:center;padding:10px;color:var(--text);font-size:10px;">Empty</div>` : `<div class="group-list ${listClass}">` + items.map(t => renderItem(t)).join('') + `</div>`;
+            return `<div class="group-container"><div class="group-header ${colorClass} ${arrowClass}" onclick="toggleGroup('${groupKey}')"><span>${title} (${count})</span><span class="arrow">▼</span></div>${listHtml}</div>`;
+        }
+
+        function renderItem(t) {
+            const enemyStats = parseStats(t.customStats);
+            const colorClass = getColorClass(enemyStats);
+            const dispStats = formatStats(enemyStats);
+            let rawStatus = t.status_state || "Unknown";
+            let statusHtml = rawStatus === 'Okay' ? '<span class="status-badge text-green">[OK]</span>' : rawStatus === 'Hospital' ? '<span class="status-badge text-red">[HOSP]</span>' : '<span class="status-badge text-blue">[ABROAD]</span>';
+            
+            let timerHtml = '';
+            if (rawStatus === 'Hospital') {
+                 if (t.status_until) {
+                     const diff = t.status_until - (Date.now() / 1000);
+                     if (diff > 0) {
+                         timerHtml = `<span class="timer-badge text-red">${formatTimer(diff)}</span>`;
+                     } else {
+                         timerHtml = `<span class="timer-badge text-red">Recovering...</span>`;
+                     }
+                 } else {
+                     timerHtml = `<span class="timer-badge text-red">${t.status_desc}</span>`;
+                 }
+            } else if (rawStatus === 'Traveling') {
+                 timerHtml = `<span class="timer-badge text-blue" style="font-weight:normal;">(${t.status_desc})</span>`;
+            }
+
+            const isA = assistData.some(a => String(a.targetId) === String(t.player_id));
+            let btnHtml = '';
+            
+            if (isA) {
+                 btnHtml = '<button class="btn btn-disabled" style="border-color:#00ccff;color:#00ccff;">FORMING</button>';
+            } else {
+                btnHtml = `<a class="btn" style="padding:6px 10px; margin-right:5px; border-color:var(--blue);" href="https://www.torn.com/loader.php?sid=attack&user2ID=${t.player_id}" target="_blank">ATTACK</a>`;
+                const maxRange = config.maxAssist || 2;
+                for(let i=1; i<=maxRange; i++) {
+                    btnHtml += `<button class="btn-tiny" onclick="createAssist('${t.player_id}', ${i})">+${i}</button>`;
+                }
+            }
+            
+            let editBtn = isAdmin() ? `<button class="btn-edit" onclick="openEditModal('${t.key}')">✎</button>` : '';
+            
+            return `
+            <div class="list-item">
+                <div class="item-details" style="display:flex; align-items:center; flex-wrap:wrap;">
+                    ${statusHtml}
+                    ${timerHtml}
+                    <a href="https://www.torn.com/profiles.php?XID=${t.player_id}" target="_blank" style="margin-left:4px; font-size:15px;">${t.name}</a>
+                    <span class="${colorClass}" style="font-size:13px; font-weight:bold; margin-left:5px;"> - ${dispStats} Stats</span>
+                    ${editBtn}
+                </div>
+                <div style="display:flex;align-items:center; flex-shrink:0;">${btnHtml}</div>
+            </div>`;
+        }
+        
+        function renderAssist() {
+            const container = document.getElementById('assist-list');
+            if(assistData.length === 0) { container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text);">No groups forming.</div>'; return; }
+            
+            let html = '<div id="assist-grid">';
+            
+            html += assistData.map(a => {
+                const filled = a.members.length;
+                const total = a.maxSlots;
+                const myId = String(currentUser.id);
+                const isLeader = a.members.length > 0 && String(a.members[0].id) === myId;
+                const amIIn = a.members.some(m => String(m.id) === myId);
+                const isAdminUser = isAdmin();
+                
+                let actionBtn = '';
+                let adminBtn = (isAdminUser && !isLeader && !a.triggerTime) ? `<button class="btn-edit text-red" style="position:absolute; top:5px; right:5px;" onclick="removeAssistAdmin('${a.key}')">✖</button>` : '';
+
+                if (a.triggerTime) {
+                    const timeLeft = Math.max(0, Math.ceil((a.triggerTime - Date.now()) / 1000));
+                    actionBtn = `<button class="btn btn-danger btn-disabled" style="width:100%;">ATTACKING IN ${timeLeft}</button>`;
+                } else {
+                    if (isLeader) {
+                        actionBtn = `<button class="btn btn-success" style="width:100%; margin-bottom:5px;" onclick="startAssistAttack('${a.key}')">START ATTACK</button>
+                                     <button class="btn btn-danger" style="width:100%; font-size:10px; padding:4px;" onclick="cancelAssist('${a.key}')">CANCEL</button>`;
+                    } else if (amIIn) {
+                        actionBtn = `<button class="btn btn-disabled" style="width:100%; margin-bottom:5px;">JOINED</button>`;
+                    } else if (filled >= total) {
+                        actionBtn = `<button class="btn btn-disabled" style="width:100%;">FULL</button>`;
+                    } else {
+                        actionBtn = `<button class="btn btn-success" style="width:100%;" onclick="joinAssistGroup('${a.key}')">JOIN</button>`;
+                    }
+                }
+
+                const leaderName = a.members.length > 0 ? a.members[0].name : 'Unknown';
+                const otherMembers = a.members.slice(1).map(m => `<div class="assist-member">${m.name}</div>`).join('');
+
+                return `
+                <div class="assist-box">
+                    ${adminBtn}
+                    <div class="assist-target">TARGET: ${a.targetName}</div>
+                    <div style="flex:1; display:flex; flex-direction:column; justify-content:center; width:100%;">
+                        <div class="assist-leader">${leaderName}</div>
+                        ${otherMembers}
+                    </div>
+                    <div class="assist-footer">
+                        <div class="assist-slots">${filled}/${total} Slots</div>
+                        ${actionBtn}
+                    </div>
+                </div>`;
+            }).join('');
+            
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function renderAdminList() {
+            const container = document.getElementById('admin-list-container');
+            let html = "";
+            SUPER_ADMINS.forEach(id => { html += `<div class="admin-list-item"><span>${id} (Super Admin)</span></div>`; });
+            for (const [id, data] of Object.entries(dbAdmins)) { if (!SUPER_ADMINS.includes(parseInt(id))) { html += `<div class="admin-list-item"><span>${id}</span><button class="btn-edit text-red" onclick="removeAdmin('${id}')">X</button></div>`; } }
+            container.innerHTML = html;
+        }
+
+        function parseStats(str) { if(!str || str === "N/A" || str === "0") return 0; let s = str.toString().toLowerCase().replace(/[^0-9.kmbq]/g, ''); let mult = 1; if(s.includes('k')) mult = 1e3; else if(s.includes('m')) mult = 1e6; else if(s.includes('b')) mult = 1e9; else if(s.includes('q')) mult = 1e12; return parseFloat(s) * mult; }
+        function formatStats(num) { if (!num || num === 0) return "N/A"; if (num >= 1e12) return (num / 1e12).toFixed(2) + 'Q'; if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B'; if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M'; if (num >= 1e3) return (num / 1e3).toFixed(0) + 'K'; return num.toString(); }
+        function getColorClass(val) { return "text-white"; } // Culorile referențiale față de propriul stat nu mai au sens fără battlestats proprii
+
+        const saved = localStorage.getItem('howlers_user_v1');
+        if(saved) { currentUser = JSON.parse(saved); fetchUserData(currentUser.key).then(initApp).catch(() => initApp()); }
+    </script>
+</body>
+</html>
